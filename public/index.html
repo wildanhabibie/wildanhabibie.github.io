@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PiLocalEyes — On-Demand Local Verification on Pi</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+  <style>
+    :root {
+      --bg: #0d0818;
+      --surface: #18102b;
+      --surface-2: #22173b;
+      --border: rgba(255,255,255,0.09);
+      --text: #f8f5ff;
+      --muted: #a89dc4;
+      --purple: #7c3aed;
+      --gold: #f59e0b;
+      --green: #10b981;
+      --red: #f43f5e;
+      --cyan: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, #2a1452 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 92px;
+    }
+    .app { max-width: 520px; margin: 0 auto; padding: 16px 14px 24px; }
+
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(245,158,11,0.45); }
+    .brand h1 { font-size: 1.12rem; font-weight: 800; letter-spacing: -0.02em; }
+    .brand h1 span { color: var(--gold); }
+    .brand p { font-size: 0.72rem; color: var(--muted); }
+    .pi-btn {
+      background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #fff;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 999px;
+      padding: 8px 13px; font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .pi-btn.connected { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(16,185,129,0.4); }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .stat {
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid var(--border); border-radius: 14px; padding: 10px 8px; text-align: center;
+    }
+    .stat b { display: block; font-size: 1.1rem; font-weight: 800; color: var(--gold); }
+    .stat b.green { color: #34d399; }
+    .stat b.cyan { color: var(--cyan); }
+    .stat span { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .trust-bar {
+      background: rgba(124,58,237,0.14); border: 1px solid rgba(124,58,237,0.32);
+      border-radius: 12px; padding: 8px 11px; font-size: 0.74rem; color: #ddd6fe;
+      margin-bottom: 12px; line-height: 1.4;
+    }
+
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 5px; border-radius: 14px; margin-bottom: 12px;
+    }
+    .tab {
+      background: transparent; color: var(--muted); border: none; border-radius: 10px;
+      padding: 9px 4px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .tab.active { background: linear-gradient(135deg, var(--purple), #6d28d9); color: #fff; }
+    .cnt { background: rgba(255,255,255,0.16); color: #fff; font-size: 0.67rem; padding: 1px 6px; border-radius: 999px; }
+    .cnt-red { background: var(--red); }
+
+    .list { display: flex; flex-direction: column; gap: 11px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.22);
+    }
+    .card.disputed { border-color: rgba(244,63,94,0.45); background: linear-gradient(155deg, #241126, #18102b); }
+    .card.review { border-color: rgba(56,189,248,0.4); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .pill { font-size: 0.66rem; font-weight: 800; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+    .pill-open { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+    .pill-locked { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+    .pill-review { background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35); }
+    .pill-dispute { background: rgba(244,63,94,0.18); color: #fda4af; border: 1px solid rgba(244,63,94,0.4); }
+    .pill-paid { background: rgba(148,163,184,0.16); color: #cbd5e1; }
+    .cat-tag { font-size: 0.67rem; color: var(--muted); background: rgba(255,255,255,0.06); padding: 3px 8px; border-radius: 999px; }
+    .bounty {
+      font-size: 0.96rem; font-weight: 800; color: #fcd34d; white-space: nowrap;
+      background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3);
+      padding: 4px 9px; border-radius: 10px;
+    }
+    .loc { font-size: 0.95rem; font-weight: 800; margin-bottom: 4px; }
+    .city { font-size: 0.74rem; color: #c4b5fd; margin-bottom: 7px; font-weight: 600; }
+    .question { font-size: 0.84rem; color: #e2e8f0; line-height: 1.45; margin-bottom: 10px; }
+    .meta { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-bottom: 10px; }
+
+    .report-box {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 11px; margin-bottom: 10px; font-size: 0.8rem;
+    }
+    .report-box small { display: block; color: var(--cyan); font-weight: 800; font-size: 0.68rem; text-transform: uppercase; margin-bottom: 4px; }
+    .report-box p { color: #f1f5f9; line-height: 1.4; margin-bottom: 5px; }
+    .proof-tag { display: inline-block; font-size: 0.7rem; color: #6ee7b7; background: rgba(16,185,129,0.14); padding: 2px 7px; border-radius: 6px; }
+    .dispute-note { margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(244,63,94,0.35); color: #fda4af; font-size: 0.76rem; }
+
+    .actions { display: flex; gap: 7px; flex-wrap: wrap; }
+    .btn {
+      flex: 1; border: none; border-radius: 11px; padding: 10px 10px; font-size: 0.8rem;
+      font-weight: 800; cursor: pointer; min-width: 110px;
+    }
+    .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #190e2b; }
+    .btn-green { background: linear-gradient(135deg, #10b981, #059669); color: #052e16; }
+    .btn-red { background: rgba(244,63,94,0.18); color: #fda4af; border: 1px solid rgba(244,63,94,0.4); }
+    .btn-ghost { flex: 0 0 auto; min-width: auto; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 10px 12px; }
+
+    .fab {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: calc(100% - 28px); max-width: 492px;
+      background: linear-gradient(135deg, #7c3aed, #f59e0b); color: #fff;
+      border: none; border-radius: 16px; padding: 14px 18px; font-size: 0.92rem; font-weight: 800;
+      cursor: pointer; box-shadow: 0 10px 28px rgba(124,58,237,0.45); z-index: 40;
+    }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(6,4,14,0.78); backdrop-filter: blur(6px);
+      display: none; align-items: flex-end; justify-content: center; z-index: 60; padding: 12px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 500px; background: #18102b; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 22px; padding: 18px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .modal-head h2 { font-size: 1.02rem; font-weight: 800; }
+    .close-btn { background: rgba(255,255,255,0.08); color: var(--text); border: none; width: 32px; height: 32px; border-radius: 999px; font-size: 1.1rem; cursor: pointer; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.74rem; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 11px; padding: 10px 12px; font-size: 0.86rem; outline: none;
+    }
+    .qr-box { background: #fff; border-radius: 16px; padding: 14px; width: 220px; height: 220px; margin: 10px auto 12px; }
+    .qr-box img { width: 100%; height: 100%; display: block; }
+
+    .toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: #10b981; color: #052e16; font-weight: 800; font-size: 0.8rem;
+      padding: 10px 16px; border-radius: 999px; display: none; z-index: 80; max-width: 92vw; text-align: center;
+    }
+    .toast.show { display: block; }
+    .footer { text-align: center; margin-top: 22px; font-size: 0.74rem; color: var(--muted); display: flex; justify-content: center; gap: 14px; }
+    .footer a { color: #c4b5fd; text-decoration: none; }
+    .empty { text-align: center; padding: 28px 16px; color: var(--muted); font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="logo.png" alt="PiLocalEyes logo" />
+        <div>
+          <h1>Pi<span>LocalEyes</span></h1>
+          <p>On-Demand Local Verification on Pi</p>
+        </div>
+      </div>
+      <button id="piBtn" class="pi-btn" onclick="connectPi()">Connect Pi</button>
+    </header>
+
+    <section class="stats">
+      <div class="stat"><b id="stOpen" class="green">2</b><span>Open Eyes</span></div>
+      <div class="stat"><b id="stEscrow">π 7.00</b><span>In Escrow</span></div>
+      <div class="stat"><b id="stPaid" class="cyan">18</b><span>Verified</span></div>
+    </section>
+
+    <div class="trust-bar">
+      🛡️ <strong>Escrow + 1-Slot 15m Lock + 3-Pioneer Peer Jury:</strong> No wasted crowd work, no ghosting, and zero double-pay on disputes.
+    </div>
+
+    <nav class="tabs">
+      <button id="tab-open" class="tab active" onclick="setTab('open')">Open <span id="c-open" class="cnt">0</span></button>
+      <button id="tab-review" class="tab" onclick="setTab('review')">Review <span id="c-review" class="cnt">0</span></button>
+      <button id="tab-jury" class="tab" onclick="setTab('jury')">Peer Jury <span id="c-jury" class="cnt cnt-red">0</span></button>
+    </nav>
+
+    <main id="feed" class="list"></main>
+
+    <footer class="footer">
+      <a href="privacy.html">Privacy Policy</a>
+      <span>•</span>
+      <a href="terms.html">Terms of Service</a>
+      <span>•</span>
+      <span>Built for Pi Network</span>
+    </footer>
+  </div>
+
+  <button class="fab" onclick="openModal('postModal')">+ Request Local Eyes (Lock Pi Escrow)</button>
+
+  <!-- Request Mission Modal -->
+  <div id="postModal" class="modal-bg" onclick="if(event.target===this)closeModal('postModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Request Local Eyes (Escrow)</h2>
+        <button class="close-btn" onclick="closeModal('postModal')">&times;</button>
+      </div>
+      <form id="postForm" onsubmit="submitMission(event)">
+        <div class="field">
+          <label>City / Country *</label>
+          <input id="mCity" required placeholder="e.g. Jakarta, Indonesia or Tokyo, Japan" />
+        </div>
+        <div class="field">
+          <label>Exact Public Spot *</label>
+          <input id="mSpot" required placeholder="e.g. Stasiun Gambir Gate 2" />
+        </div>
+        <div class="field">
+          <label>Category</label>
+          <select id="mCat">
+            <option>Store & Stock Check</option>
+            <option>Queue & Traffic</option>
+            <option>Property & Rental</option>
+            <option>Weather & Road</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>What should the local Pioneer verify? *</label>
+          <textarea id="mQuestion" rows="3" required placeholder="Ask a clear yes/no or factual check..."></textarea>
+        </div>
+        <div class="field">
+          <label>Escrow Bounty in Pi (π) *</label>
+          <input id="mBounty" type="number" step="0.1" min="0.2" required value="1.5" />
+        </div>
+        <button type="submit" class="btn btn-gold" style="width:100%; padding:13px;">Lock Pi Escrow & Post Mission</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Submit Proof Modal -->
+  <div id="proofModal" class="modal-bg" onclick="if(event.target===this)closeModal('proofModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Submit Local Field Report</h2>
+        <button class="close-btn" onclick="closeModal('proofModal')">&times;</button>
+      </div>
+      <form id="proofForm" onsubmit="sendProof(event)">
+        <input type="hidden" id="pMissionId" />
+        <div class="field">
+          <label>Your On-Site Findings *</label>
+          <textarea id="pAnswer" rows="3" required placeholder="Describe clearly what you observed on the ground..."></textarea>
+        </div>
+        <div class="field">
+          <label>Location / GPS Note</label>
+          <input id="pLoc" placeholder="e.g. Right outside main gate, verified on-site" />
+        </div>
+        <div class="field">
+          <label>Photo Proof Tag</label>
+          <input id="pPhoto" value="Live Timestamped Photo Attached" />
+        </div>
+        <button type="submit" class="btn btn-green" style="width:100%; padding:13px;">Submit Report for Escrow Release</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- QR Modal -->
+  <div id="qrModal" class="modal-bg" onclick="if(event.target===this)closeModal('qrModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Share Mission QR</h2>
+        <button class="close-btn" onclick="closeModal('qrModal')">&times;</button>
+      </div>
+      <div id="qrTitle" style="font-weight:800; text-align:center; font-size:0.92rem; margin-bottom:4px;"></div>
+      <div id="qrSub" style="text-align:center; color:#fcd34d; font-size:0.78rem;"></div>
+      <div class="qr-box"><img id="qrImg" alt="Scannable PiLocalEyes Mission QR" /></div>
+      <div class="actions">
+        <button class="btn btn-gold" onclick="copyQrLink()">Copy Mission Link</button>
+        <button class="btn btn-ghost" onclick="closeModal('qrModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STATIC_HOST = window.location.hostname.endsWith("github.io");
+    const STORAGE_KEY = "pilocaleyes_missions_v1";
+    const KNOWN_QR = new Set(["eye-jkt-1", "eye-sgp-2", "eye-bdg-3", "eye-tyo-4"]);
+
+    function defaultMissions() {
+      const now = Date.now();
+      return [
+        {
+          id: "eye-jkt-1",
+          city: "Jakarta, Indonesia",
+          spot: "Pasar Baru — Camera Row Entrance",
+          category: "Store & Stock Check",
+          question: "Is Toko Kamera Jaya open right now and do they have Sony A6400 used stock in the display window?",
+          bountyPi: 1.5,
+          escrowLocked: true,
+          requester: "@wildan",
+          status: "OPEN",
+          round: 1,
+          lockedBy: null,
+          lockExpiresAt: null,
+          excludedReporters: [],
+          report: null,
+          dispute: null,
+          createdAt: new Date(now - 25 * 60000).toISOString(),
+        },
+        {
+          id: "eye-sgp-2",
+          city: "Singapore",
+          spot: "Changi Airport Terminal 3 — Departure Immigration",
+          category: "Queue & Traffic",
+          question: "How long is the automated immigration queue right now? Need to know if 45 mins is enough.",
+          bountyPi: 1.0,
+          escrowLocked: true,
+          requester: "@nadia_travel",
+          status: "UNDER_REVIEW",
+          round: 1,
+          lockedBy: "@kenji_sg",
+          lockExpiresAt: null,
+          excludedReporters: [],
+          report: {
+            reporter: "@kenji_sg",
+            answer: "Just passed T3 North immigration 3 mins ago. Automated e-gates are super fast — about 4–6 minutes total, zero bottleneck.",
+            locationNote: "Changi T3 Departure Hall North (Verified GPS)",
+            photoTag: "Timestamped Queue Photo • 11:38 SGT",
+            submittedAt: new Date(now - 6 * 60000).toISOString(),
+          },
+          autoReleaseAt: new Date(now + 23.9 * 3600000).toISOString(),
+          dispute: null,
+          createdAt: new Date(now - 40 * 60000).toISOString(),
+        },
+        {
+          id: "eye-bdg-3",
+          city: "Bandung, Indonesia",
+          spot: "Jl. Dago Atas — Kost Melati Residence",
+          category: "Property & Rental",
+          question: "Before I pay booking deposit from another city: is the street in front of Kost Melati flooded or noisy from construction?",
+          bountyPi: 2.0,
+          escrowLocked: true,
+          requester: "@farhan_sby",
+          status: "DISPUTED",
+          round: 1,
+          lockedBy: "@anon_scout",
+          lockExpiresAt: null,
+          excludedReporters: [],
+          report: {
+            reporter: "@anon_scout",
+            answer: "Looks okay from the main road.",
+            locationNote: "Dago area",
+            photoTag: "Blurry night photo from car window",
+            submittedAt: new Date(now - 50 * 60000).toISOString(),
+          },
+          dispute: {
+            openedBy: "@farhan_sby",
+            reason: "Photo is blurry from a moving car and did not check the actual alley in front of Kost Melati.",
+            openedAt: new Date(now - 20 * 60000).toISOString(),
+            votes: [{ juror: "@sinta_kyc", verdict: "invalid", votedAt: new Date(now - 10 * 60000).toISOString() }],
+            resolvedOutcome: null,
+          },
+          createdAt: new Date(now - 90 * 60000).toISOString(),
+        },
+        {
+          id: "eye-tyo-4",
+          city: "Tokyo, Japan",
+          spot: "Akihabara Radio Kaikan 4F",
+          category: "Store & Stock Check",
+          question: "Check if the limited-edition retro GameBoy shell restock sign is still up at Booth 4B.",
+          bountyPi: 2.5,
+          escrowLocked: true,
+          requester: "@retro_collector",
+          status: "OPEN",
+          round: 1,
+          lockedBy: null,
+          lockExpiresAt: null,
+          excludedReporters: [],
+          report: null,
+          dispute: null,
+          createdAt: new Date(now - 12 * 60000).toISOString(),
+        },
+      ];
+    }
+
+    function localStore() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (saved && Array.isArray(saved.missions)) return saved;
+      } catch {}
+      const init = { missions: defaultMissions(), completedCount: 18 };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(init));
+      return init;
+    }
+
+    function saveLocal(store) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    }
+
+    function calcStats(missions, completedCount = 18) {
+      return {
+        openCount: missions.filter((m) => m.status === "OPEN").length,
+        paidCount: missions.filter((m) => m.status === "PAID").length + completedCount,
+        escrowPi: Math.round(missions.filter((m) => m.status !== "PAID").reduce((s, m) => s + Number(m.bountyPi || 0), 0) * 100) / 100,
+      };
+    }
+
+    let state = { missions: [], stats: {} };
+    let currentTab = "open";
+    let piUser = null;
+    let piSdkReady = false;
+    let shareUrl = "";
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 3200);
+    }
+    function actorName() {
+      return piUser ? "@" + piUser.username : "@wildan_pi";
+    }
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    async function initPi() {
+      try {
+        if (window.Pi && typeof window.Pi.init === "function") {
+          await window.Pi.init({ version: "2.0", sandbox: false });
+          piSdkReady = true;
+        }
+      } catch { piSdkReady = false; }
+    }
+
+    async function connectPi() {
+      const btn = document.getElementById("piBtn");
+      if (piSdkReady && window.Pi) {
+        try {
+          const auth = await window.Pi.authenticate(["username", "payments"], () => {});
+          piUser = auth.user;
+          if (!STATIC_HOST) {
+            await fetch("/api/pi/me", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken: auth.accessToken }) }).catch(() => {});
+          }
+          btn.textContent = "@" + piUser.username;
+          btn.classList.add("connected");
+          toast("Connected as @" + piUser.username);
+          return;
+        } catch {}
+      }
+      piUser = { username: "wildan_pi", preview: true };
+      btn.textContent = "@wildan_pi (Preview)";
+      btn.classList.add("connected");
+      toast("Preview Mode active (Open in Pi Browser for live wallet)");
+    }
+
+    async function load() {
+      if (STATIC_HOST) {
+        const st = localStore();
+        state = { missions: st.missions, stats: calcStats(st.missions, st.completedCount) };
+      } else {
+        const res = await fetch("/api/missions");
+        state = await res.json();
+      }
+      document.getElementById("stOpen").textContent = state.stats.openCount;
+      document.getElementById("stEscrow").textContent = "π " + Number(state.stats.escrowPi || 0).toFixed(2);
+      document.getElementById("stPaid").textContent = state.stats.paidCount;
+      document.getElementById("c-open").textContent = state.missions.filter((m) => m.status === "OPEN" || m.status === "LOCKED").length;
+      document.getElementById("c-review").textContent = state.missions.filter((m) => m.status === "UNDER_REVIEW" || m.status === "PAID").length;
+      document.getElementById("c-jury").textContent = state.missions.filter((m) => m.status === "DISPUTED").length;
+      render();
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      ["open", "review", "jury"].forEach((t) => document.getElementById("tab-" + t).classList.toggle("active", t === tab));
+      render();
+    }
+
+    function minsLeft(iso) {
+      if (!iso) return 15;
+      return Math.max(1, Math.ceil((Date.parse(iso) - Date.now()) / 60000));
+    }
+
+    function render() {
+      const feed = document.getElementById("feed");
+      const list = state.missions.filter((m) => {
+        if (currentTab === "open") return m.status === "OPEN" || m.status === "LOCKED";
+        if (currentTab === "review") return m.status === "UNDER_REVIEW" || m.status === "PAID";
+        return m.status === "DISPUTED";
+      });
+
+      if (!list.length) {
+        feed.innerHTML = `<div class="empty">No missions in this tab right now.</div>`;
+        return;
+      }
+
+      feed.innerHTML = list.map((m) => {
+        const pillCls = m.status === "OPEN" ? "pill-open" : m.status === "LOCKED" ? "pill-locked" : m.status === "UNDER_REVIEW" ? "pill-review" : m.status === "DISPUTED" ? "pill-dispute" : "pill-paid";
+        const pillTxt = m.status === "OPEN" ? `OPEN • R${m.round || 1}` : m.status === "LOCKED" ? `LOCKED (${minsLeft(m.lockExpiresAt)}m)` : m.status === "UNDER_REVIEW" ? "AWAITING REVIEW" : m.status === "DISPUTED" ? "PEER JURY" : "PAID";
+
+        let reportHtml = "";
+        if (m.report) {
+          reportHtml = `
+            <div class="report-box">
+              <small>Field Report by ${esc(m.report.reporter)} • ${esc(m.report.locationNote)}</small>
+              <p>${esc(m.report.answer)}</p>
+              <span class="proof-tag">📷 ${esc(m.report.photoTag)}</span>
+              ${m.dispute ? `<div class="dispute-note">⚠️ <strong>Dispute Reason:</strong> ${esc(m.dispute.reason)}<br/>Votes: ${m.dispute.votes.length}/3 KYC Jurors (Reward: π 0.10)</div>` : ""}
+            </div>
+          `;
+        }
+
+        let actionsHtml = "";
+        if (m.status === "OPEN") {
+          actionsHtml = `
+            <button class="btn btn-gold" onclick="lockOne('${esc(m.id)}')">🔒 Lock Mission (15m)</button>
+            <button class="btn btn-ghost" onclick="openQr('${esc(m.id)}')">QR</button>
+          `;
+        } else if (m.status === "LOCKED") {
+          actionsHtml = `
+            <button class="btn btn-green" onclick="openProof('${esc(m.id)}')">📷 Submit Field Report</button>
+            <button class="btn btn-ghost" onclick="openQr('${esc(m.id)}')">QR</button>
+          `;
+        } else if (m.status === "UNDER_REVIEW") {
+          actionsHtml = `
+            <button class="btn btn-green" onclick="approveMission('${esc(m.id)}')">✓ Approve & Release π ${Number(m.bountyPi).toFixed(2)}</button>
+            <button class="btn btn-red" onclick="disputeMission('${esc(m.id)}')">⚖️ Dispute / Pass</button>
+          `;
+        } else if (m.status === "DISPUTED") {
+          actionsHtml = `
+            <button class="btn btn-green" onclick="voteJury('${esc(m.id)}','valid')">Vote Valid (Pay Reporter)</button>
+            <button class="btn btn-red" onclick="voteJury('${esc(m.id)}','invalid')">Vote Invalid (Relay Next)</button>
+          `;
+        } else {
+          actionsHtml = `<button class="btn btn-ghost" style="flex:1;" disabled>✓ Escrow Released to ${esc(m.paidTo || "@pioneer")}</button>`;
+        }
+
+        return `
+          <article class="card ${m.status === "DISPUTED" ? "disputed" : m.status === "UNDER_REVIEW" ? "review" : ""}">
+            <div class="card-top">
+              <div class="pills">
+                <span class="pill ${pillCls}">${pillTxt}</span>
+                <span class="cat-tag">${esc(m.category)}</span>
+              </div>
+              <span class="bounty">🔒 π ${Number(m.bountyPi).toFixed(2)}</span>
+            </div>
+            <div class="loc">📍 ${esc(m.spot)}</div>
+            <div class="city">${esc(m.city)} ${m.lastDisputeOutcome ? "• Relayed to New Pioneer" : ""}</div>
+            <p class="question">${esc(m.question)}</p>
+            ${reportHtml}
+            <div class="meta">
+              <span>Asked by <strong>${esc(m.requester)}</strong></span>
+              <span>${m.status === "UNDER_REVIEW" ? "24h Auto-Release Active" : "Escrow Protected"}</span>
+            </div>
+            <div class="actions">${actionsHtml}</div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    async function submitMission(e) {
+      e.preventDefault();
+      const payload = {
+        city: document.getElementById("mCity").value.trim(),
+        spot: document.getElementById("mSpot").value.trim(),
+        category: document.getElementById("mCat").value,
+        question: document.getElementById("mQuestion").value.trim(),
+        bountyPi: Number(document.getElementById("mBounty").value),
+        requester: actorName(),
+      };
+      if (STATIC_HOST) {
+        const st = localStore();
+        st.missions.unshift({
+          id: "eye-" + Math.random().toString(16).slice(2, 8),
+          ...payload, escrowLocked: true, status: "OPEN", round: 1,
+          lockedBy: null, lockExpiresAt: null, excludedReporters: [], report: null, dispute: null,
+          createdAt: new Date().toISOString(),
+        });
+        saveLocal(st);
+      } else {
+        await fetch("/api/missions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      }
+      document.getElementById("postForm").reset();
+      closeModal("postModal");
+      setTab("open");
+      await load();
+      toast("Escrow locked! Mission is now OPEN.");
+    }
+
+    async function lockOne(id) {
+      if (STATIC_HOST) {
+        const st = localStore();
+        const m = st.missions.find((x) => x.id === id);
+        if (!m || m.status !== "OPEN") return toast("Mission already locked");
+        if ((m.excludedReporters || []).includes(actorName())) return toast("Excluded from this round; another Pioneer must claim.");
+        m.status = "LOCKED";
+        m.lockedBy = actorName();
+        m.lockExpiresAt = new Date(Date.now() + 15 * 60000).toISOString();
+        saveLocal(st);
+        toast("Mission locked exclusively for 15 minutes!");
+        return load();
+      }
+      const res = await fetch(`/api/missions/${encodeURIComponent(id)}/lock`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actor: actorName() }),
+      });
+      const data = await res.json();
+      if (res.ok) { toast("Mission locked exclusively for 15 minutes!"); await load(); }
+      else { toast(data.error || "Already locked"); }
+    }
+
+    function openProof(id) {
+      document.getElementById("pMissionId").value = id;
+      openModal("proofModal");
+    }
+
+    async function sendProof(e) {
+      e.preventDefault();
+      const id = document.getElementById("pMissionId").value;
+      const payload = {
+        actor: actorName(),
+        answer: document.getElementById("pAnswer").value.trim(),
+        locationNote: document.getElementById("pLoc").value.trim() || "Verified on-site",
+        photoTag: document.getElementById("pPhoto").value.trim() || "Live Timestamped Photo",
+      };
+      if (STATIC_HOST) {
+        const st = localStore();
+        const m = st.missions.find((x) => x.id === id);
+        if (m) {
+          m.status = "UNDER_REVIEW";
+          m.report = { reporter: payload.actor, answer: payload.answer, locationNote: payload.locationNote, photoTag: payload.photoTag, submittedAt: new Date().toISOString() };
+          m.autoReleaseAt = new Date(Date.now() + 24 * 3600000).toISOString();
+          saveLocal(st);
+        }
+      } else {
+        await fetch(`/api/missions/${encodeURIComponent(id)}/submit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      }
+      document.getElementById("proofForm").reset();
+      closeModal("proofModal");
+      setTab("review");
+      await load();
+      toast("Field report submitted! 24h auto-release started.");
+    }
+
+    async function approveMission(id) {
+      const m = state.missions.find((x) => x.id === id);
+      if (piSdkReady && window.Pi && piUser && !piUser.preview && m && !STATIC_HOST) {
+        try {
+          window.Pi.createPayment(
+            { amount: Number(m.bountyPi), memo: `PiLocalEyes Escrow: ${m.spot.slice(0, 42)}`, metadata: { missionId: m.id } },
+            {
+              onReadyForServerApproval: async (paymentId) => {
+                await fetch("/api/pi/payments/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, missionId: m.id }) });
+              },
+              onReadyForServerCompletion: async (paymentId, txid) => {
+                await fetch("/api/pi/payments/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, txid }) });
+                await fetch(`/api/missions/${encodeURIComponent(id)}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ txid }) });
+                toast("Escrow released on Pi Network!");
+                load();
+              },
+              onCancel: () => toast("Payment cancelled"),
+              onError: () => toast("Pi Payment error"),
+            }
+          );
+          return;
+        } catch {}
+      }
+      if (STATIC_HOST) {
+        const st = localStore();
+        const item = st.missions.find((x) => x.id === id);
+        if (item) { item.status = "PAID"; item.paidTo = item.report?.reporter || item.lockedBy; saveLocal(st); }
+      } else {
+        await fetch(`/api/missions/${encodeURIComponent(id)}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      }
+      toast("Escrow released to local Pioneer!");
+      await load();
+    }
+
+    async function disputeMission(id) {
+      const reason = prompt("Why is this report unclear or invalid? (Sent to 3 KYC Pioneers — no double charge)", "Photo is blurry or wrong location");
+      if (!reason) return;
+      if (STATIC_HOST) {
+        const st = localStore();
+        const m = st.missions.find((x) => x.id === id);
+        if (m) {
+          m.status = "DISPUTED";
+          m.dispute = { openedBy: actorName(), reason, openedAt: new Date().toISOString(), votes: [], resolvedOutcome: null };
+          saveLocal(st);
+        }
+      } else {
+        await fetch(`/api/missions/${encodeURIComponent(id)}/dispute`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ actor: actorName(), reason }) });
+      }
+      setTab("jury");
+      await load();
+      toast("Sent to 3-Pioneer Peer Jury (escrow stays safe, zero double-pay).");
+    }
+
+    async function voteJury(id, verdict) {
+      const juror = `${actorName()}_${Math.floor(Math.random() * 90 + 10)}`;
+      let resolution = null;
+      if (STATIC_HOST) {
+        const st = localStore();
+        const m = st.missions.find((x) => x.id === id);
+        if (m && m.dispute) {
+          m.dispute.votes.push({ juror, verdict, votedAt: new Date().toISOString() });
+          const valids = m.dispute.votes.filter((v) => v.verdict === "valid").length;
+          const invalids = m.dispute.votes.filter((v) => v.verdict === "invalid").length;
+          if (valids >= 2) {
+            m.status = "PAID";
+            m.paidTo = m.report?.reporter || m.lockedBy;
+            resolution = "PAID_REPORTER";
+          } else if (invalids >= 2) {
+            m.excludedReporters = [...(m.excludedReporters || []), m.report?.reporter].filter(Boolean);
+            m.round = (m.round || 1) + 1;
+            m.status = "OPEN";
+            m.lockedBy = null;
+            m.lockExpiresAt = null;
+            m.lastDisputeOutcome = "RELAYED_TO_NEXT_PIONEER";
+            m.report = null;
+            m.dispute = null;
+            resolution = "RELAYED_TO_NEXT_PIONEER";
+          }
+          saveLocal(st);
+        }
+      } else {
+        const res = await fetch(`/api/missions/${encodeURIComponent(id)}/vote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ juror, verdict }) });
+        const data = await res.json();
+        resolution = data.resolution;
+      }
+      if (resolution === "RELAYED_TO_NEXT_PIONEER") {
+        toast("Jury ruled Invalid! Bounty intact & relayed to OPEN Round 2.");
+        setTab("open");
+      } else if (resolution === "PAID_REPORTER") {
+        toast("Jury ruled Valid! Anti-scam escrow paid to reporter.");
+        setTab("review");
+      } else {
+        toast("Vote recorded! Earned π 0.10 juror micro-reward.");
+      }
+      await load();
+    }
+
+    function openQr(id) {
+      const m = state.missions.find((x) => x.id === id);
+      if (!m) return;
+      shareUrl = `${window.location.origin}/?eye=${encodeURIComponent(m.id)}`;
+      document.getElementById("qrTitle").textContent = m.spot;
+      document.getElementById("qrSub").textContent = `${m.city} • Escrow π ${Number(m.bountyPi).toFixed(2)}`;
+      document.getElementById("qrImg").src = STATIC_HOST
+        ? (KNOWN_QR.has(m.id) ? `qr/${m.id}.svg` : "qr/app.svg")
+        : `/api/qr.svg?text=${encodeURIComponent(shareUrl)}`;
+      openModal("qrModal");
+    }
+
+    async function copyQrLink() {
+      try { await navigator.clipboard.writeText(shareUrl); toast("Mission link copied!"); } catch { toast(shareUrl); }
+    }
+
+    initPi();
+    load();
+  </script>
+</body>
+</html>

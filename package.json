@@ -1,0 +1,14 @@
+{
+  "name": "pilocaleyes-pi",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "PiLocalEyes — On-Demand Local Verification & Escrow Peer-Jury Micro-Bounties on Pi Network",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/pilocaleyes.test.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
